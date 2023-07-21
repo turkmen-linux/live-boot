@@ -1,0 +1,35 @@
+#!/sbin/openrc-run
+
+# Copyright (c) Ali Riza KESKIN
+# This code is licensed under GPLv3
+
+name="live-config"
+description="Live configuration service"
+
+depend() {
+	need localmount devfs
+	before getty hostname
+}
+
+start() {
+    if ! grep "boot=live" /proc/cmdline >/dev/null; then
+        eend 0
+        exit 0
+    fi
+    ebegin "Creating live user"
+    useradd -m pingu
+    usermod -p 'U6aMy0wojraho' pingu
+    usermod -p 'U6aMy0wojraho' root
+    for grp in audio video input tty wheel users ; do
+        usermod -a -G $grp pingu 2>/dev/null
+    done
+    # hostname settings
+    echo "bozkurt" > /etc/hostname
+    # autologin settings
+    sed -i "s/agetty_options=\"/& --autologin pingu /g" /etc/conf.d/agetty
+    ebegin "Run live hooks"
+    for hook in $(ls /lib/live/ 2>/dev/null) ; do
+        /bin/sh /lib/live/$hook
+    done
+}
+

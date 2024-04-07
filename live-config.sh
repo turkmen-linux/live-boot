@@ -1,16 +1,17 @@
 #!/bin/sh
-useradd -m pingu
-usermod -p 'U6aMy0wojraho' pingu
-usermod -p 'U6aMy0wojraho' root
-for grp in audio video input tty wheel users ; do
-    usermod -a -G $grp pingu 2>/dev/null
-done
-
+if command -v useradd >/dev/null ; then
+    useradd -m pingu
+    usermod -p 'U6aMy0wojraho' pingu
+    usermod -p 'U6aMy0wojraho' root
+    for grp in audio video input tty wheel users ; do
+        usermod -a -G $grp pingu 2>/dev/null
+    done
+    # autologin settings
+    sed -i "s/agetty_options=\"/& --autologin pingu /g" /etc/conf.d/agetty
+fi
 # hostname settings
 echo "turkish" > /etc/hostname
 
-# autologin settings
-sed -i "s/agetty_options=\"/& --autologin pingu /g" /etc/conf.d/agetty
 
 # language settings
 mkdir -p /lib64/locale

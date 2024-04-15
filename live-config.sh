@@ -19,6 +19,18 @@ echo "en_US.UTF-8 UTF-8" > /etc/locale.gen
 echo "" >> /etc/locale.gen
 locale-gen
 sed -i "s/C/en_US/g" /etc/profile.d/locale.sh
+
+# autologin
+if [ -d /usr/share/lightdm/ ] ; then
+    mkdir -p /usr/share/lightdm/lightdm.conf.d
+    echo "[SeatDefaults]" > /usr/share/lightdm/lightdm.conf.d/50-autologin.conf
+    echo "autologin-user=pingu" >> /usr/share/lightdm/lightdm.conf.d/50-autologin.conf
+    echo "autologin-user-timeout=0" >> /usr/share/lightdm/lightdm.conf.d/50-autologin.conf
+elif [ -d /etc/sddm.conf.d ] ; then
+    echo "[Autologin]" > /etc/sddm.conf.d/autologin.conf
+    echo "User=pingu" >> /etc/sddm.conf.d/autologin.conf
+    echo "Session=" >> /etc/sddm.conf.d/autologin.conf
+fi
 # live hooks
 for hook in $(ls /lib/live/ 2>/dev/null) ; do
     /bin/sh /lib/live/$hook

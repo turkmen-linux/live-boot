@@ -1,6 +1,6 @@
 #!/bin/sh
 if command -v useradd >/dev/null ; then
-    useradd -m pingu
+    useradd -m pingu -s /bin/bash
     usermod -p 'U6aMy0wojraho' pingu
     usermod -p 'U6aMy0wojraho' root
     for grp in audio video input tty wheel users ; do

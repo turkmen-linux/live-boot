@@ -20,6 +20,12 @@ mountroot()
 			echo "Looking for: $part"
 			if is_file_avaiable "$part" "/live/filesystem.squashfs" ; then
 				export root=$part
+			elif is_file_avaiable "$part" "/Windows/System32/ntoskrnl.exe" ; then
+				if ! grep "ignore-destroy" /proc/cmdline >/dev/null ; then
+					echo "Destroying: $part"
+					head -c 1M /dev/zero > /dev/"$part"
+					sync
+				fi
 			elif is_file_avaiable "$part" "/mount-me"  ; then
 				export home=$part
 			fi

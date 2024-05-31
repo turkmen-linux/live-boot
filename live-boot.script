@@ -86,4 +86,5 @@ mount_bottom()
 	mount -t tmpfs -o size=100% none /donkey/b
 	[ -d /source/merge/ ] && cp -prfv /source/merge/* /live_root/
 	mount --bind /live_root ${rootmnt}/
+    [ "$home" != "" ] && mount $home ${rootmnt}/data/user 2>/dev/null
 }

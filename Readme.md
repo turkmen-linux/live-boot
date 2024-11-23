@@ -1,1 +1,1 @@
-# Alternative live-boot source for debian / turkman linux
+# live-boot source for turkman linux

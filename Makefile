@@ -10,5 +10,5 @@ install:
 	install live-boot.hook ${DESTDIR}/etc/initrd/hooks/live-boot.sh
 	install live-config.initd ${DESTDIR}/etc/init.d/live-config
 	install live-config.sh ${DESTDIR}/usr/libexec/live-config
-	echo 'hooks="base eudev storage live-boot"' > ${DESTDIR}/etc/initrd/config-live.sh
+	echo 'hooks="base eudev modules live-boot"' > ${DESTDIR}/etc/initrd/config-live.sh
 

@@ -11,4 +11,5 @@ install:
 	install live-config.initd ${DESTDIR}/etc/init.d/live-config
 	install live-config.sh ${DESTDIR}/usr/libexec/live-config
 	echo 'hooks="base eudev modules live-boot"' > ${DESTDIR}/etc/initrd/config-live.sh
+	echo 'modules="most"' >> ${DESTDIR}/etc/initrd/config-live.sh
 

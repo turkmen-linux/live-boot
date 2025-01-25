@@ -1,8 +1,8 @@
 #!/bin/sh
 if command -v useradd >/dev/null ; then
     useradd -m pingu -s /bin/bash
-    yes 'live' passwd pingu
-    yes 'live' passwd root
+    yes 'live' | passwd pingu
+    yes 'live' | passwd root
     for grp in audio video input tty wheel users ; do
         usermod -a -G $grp pingu 2>/dev/null
     done

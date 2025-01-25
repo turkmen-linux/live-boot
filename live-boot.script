@@ -59,18 +59,16 @@ function load_modules() {
 }
 
 mount_overlay() {
+    mkdir -p /donkey
+    mount -t tmpfs -o size=100% none /donkey/
     mkdir -p /donkey/a # upper
     mkdir -p /donkey/b # workdir
-    mkdir -p /live_root/
     mkdir -p /rootfs
     mkdir -p /source/ # lower
     mount $root /rootfs/ 2> /dev/null
     mount /rootfs/live/filesystem.squashfs /source/ 2> /dev/null
-    mount -t overlay -o lowerdir=/source/,upperdir=/donkey/a/,workdir=/donkey/b overlay /live_root
-    mount -t tmpfs -o size=100% none /donkey/a
-    mount -t tmpfs -o size=100% none /donkey/b
-    [ -d /source/merge/ ] && cp -prfv /source/merge/* /live_root/
-    mount --bind /live_root /rootfs/
+    mount -t overlay -o lowerdir=/source/,upperdir=/donkey/a/,workdir=/donkey/b overlay /rootfs
+    [ -d /source/merge/ ] && cp -prfv /source/merge/* /rootfs/
     if [ "$home" != "" ] ; then
         mount $home /rootfs/data/user 2>/dev/null
     fi

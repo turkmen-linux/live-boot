@@ -60,13 +60,28 @@ function load_modules() {
 
 
 create_donkey(){
+    echo "Creating donkey"
     modprobe zram num_devices=1
     size=$(cat /proc/meminfo | grep -i 'memtotal' | grep -o '[[:digit:]]*')
-    echo lz4     > "/sys/block/zram0/comp_algorithm"
+    echo lz4 > "/sys/block/zram0/comp_algorithm"
     expr "$size" '*' 1024 > "/sys/block/zram0/disksize"
     mkdir -p /donkey
-    mkfs.ext2 /dev/zram0
-    mount -t ext2 -o defaults,rw /dev/zram0 /donkey
+    if [ "$donkey" != "plain" ] && command -v cryptsetup >/dev/null ; then
+        {
+            pass=$(head -n 512 /dev/urandom | sha512sum | cut -f1 -d" ")
+            echo -n "$pass" | cryptsetup luksFormat /dev/zram0 -
+            echo -n "$pass" | cryptsetup luksOpen /dev/zram0 donkey
+        } &
+        while [ ! -b /dev/mapper/donkey ] ; do
+            lvm vgscan --mknodes
+            sleep 0.3
+        done
+        mkfs.ext2 /dev/mapper/donkey >/dev/null
+        mount -t ext2 -o defaults,rw /dev/mapper/donkey /donkey
+    else
+        mkfs.ext2 /dev/zram0 >/dev/null
+        mount -t ext2 -o defaults,rw /dev/zram0 /donkey
+    fi
 }
 mount_overlay() {
     mkdir -p /donkey/a # upper
@@ -93,7 +108,9 @@ function init_top() {
         sh /ventoy/hook/arch/ventoy-disk.sh || true
     fi
     mountroot
-    create_donkey
+    if [ "$donkey" != "none" ] ; then
+        create_donkey
+    fi
     mount_overlay
 }
 

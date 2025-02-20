@@ -70,14 +70,14 @@ create_donkey(){
     if [ "$donkey" == "none" ] ; then
         echo "Creating donkey as tmpfs"
         mount -t tmpfs tmpfs /donkey
-    elif [ "$donkey" == "plain" ] && command -v cryptsetup >/dev/null ; then
+    elif [ "$donkey" == "plain" ] ; then
         echo "Creating donkey as zram"
         mkfs.ext2 /dev/zram0 >/dev/null
         mount -t ext2 -o defaults,rw /dev/zram0 /donkey
     elif [ -b "$donkey" ] ; then
         echo "Mounting donkey"
         mount -t auto -o defaults,rw "$donkey" /donkey
-    else
+    elif command -v cryptsetup >/dev/null ; then
         echo "Creating donkey with encryption"
         {
             pass=$(head -n 512 /dev/urandom | sha512sum | cut -f1 -d" ")
@@ -90,6 +90,8 @@ create_donkey(){
         done
         mkfs.ext2 /dev/mapper/donkey >/dev/null
         mount -t ext2 -o defaults,rw /dev/mapper/donkey /donkey
+    else
+        mount -t tmpfs tmpfs /donkey
     fi
 }
 mount_overlay() {

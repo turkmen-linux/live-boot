@@ -19,3 +19,8 @@ copy_modules 'overlayfs'
 copy_modules 'udf'
 copy_modules 'ext4'
 copy_modules 'usb-storage'
+copy_modules 'zram'
+
+if command -v cryptsetup >/dev/null; then
+    copy_binary cryptsetup
+fi

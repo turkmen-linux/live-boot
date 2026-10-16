@@ -17,8 +17,8 @@ echo "turkish" > /etc/hostname
 mkdir -p /lib64/locale
 echo "en_US.UTF-8 UTF-8" > /etc/locale.gen
 echo "" >> /etc/locale.gen
-locale-gen
 sed -i "s/C/en_US/g" /etc/profile.d/locale.sh
+locale-gen
 
 # rootless polkit
 cat > /etc/polkit-1/rules.d/00-live.rules <<EOF
@@ -26,6 +26,7 @@ polkit.addRule(function(action, subject) {
     return polkit.Result.YES;
 }
 EOF
+chmod 644 /etc/polkit-1/rules.d/00-live.rules
 
 # autologin sddm
 mkdir -p /etc/sddm.conf.d
@@ -33,6 +34,7 @@ cat > /etc/sddm.conf.d/00-live.conf <<EOF
 [Autologin]
 User=pingu
 EOF
+chmod 644 /etc/sddm.conf.d/00-live.conf
 
 # autologin lightdm
 mkdir -p /usr/share/lightdm/lightdm.conf.d/
@@ -41,6 +43,7 @@ cat > /usr/share/lightdm/lightdm.conf.d/00-live.conf <<EOF
 autologin-user=pingu
 autologin-user-timeout=0
 EOF
+chmod 644 /usr/share/lightdm/lightdm.conf.d/00-live.conf
 
 # live hooks
 for hook in $(ls /lib/live/ 2>/dev/null) ; do

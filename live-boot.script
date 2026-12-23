@@ -38,6 +38,7 @@ mountroot() {
         done
         [ -z "$root" ] && sleep 0.5
     done
+    return 0
 }
 
 load_modules() {
@@ -92,11 +93,11 @@ create_donkey(){
         setup_zram
         echo "Creating donkey with encryption"
         pass=$(head -n 512 /dev/urandom | sha512sum | cut -f1 -d" ")
-        if ! printf '%s' "$pass" | cryptsetup luksFormat /dev/zram0 - ; then
+        if ! printf '%s' "$pass" | cryptsetup luksFormat --batch-mode --key-file=- /dev/zram0 ; then
             echo "Failed to format encrypted donkey" >&2
             return 1
         fi
-        if ! printf '%s' "$pass" | cryptsetup luksOpen /dev/zram0 donkey ; then
+        if ! printf '%s' "$pass" | cryptsetup luksOpen --key-file=- /dev/zram0 donkey ; then
             echo "Failed to open encrypted donkey" >&2
             return 1
         fi
@@ -105,6 +106,13 @@ create_donkey(){
             if command -v lvm >/dev/null 2>&1 ; then
                 lvm vgscan --mknodes >/dev/null 2>&1
             fi
+            for dm in /sys/class/block/dm-* ; do
+                [ -r "$dm/dm/name" ] || continue
+                if [ "$(cat "$dm/dm/name")" = "donkey" ] ; then
+                    mkdir -p /dev/mapper
+                    ln -sf "/dev/${dm##*/}" /dev/mapper/donkey
+                fi
+            done
             sleep 0.3
             waited=$((waited + 1))
             if [ "$waited" -ge 100 ] ; then

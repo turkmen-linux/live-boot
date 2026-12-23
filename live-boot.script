@@ -97,12 +97,16 @@ create_donkey(){
 mount_overlay() {
     mkdir -p /donkey/a # upper
     mkdir -p /donkey/b # workdir
+    mkdir -p /media
     mkdir -p /rootfs
     mkdir -p /source/ # lower
-    mount $root /rootfs/ 2> /dev/null
-    mount /rootfs/live/filesystem.squashfs /source/ 2> /dev/null
+    mount $root /media/ 2> /dev/null
+    mount /media/live/filesystem.squashfs /source/ 2> /dev/null
     mount -t overlay -o lowerdir=/source/,upperdir=/donkey/a/,workdir=/donkey/b overlay /rootfs
-    [ -d /source/merge/ ] && cp -prfv /source/merge/* /rootfs/
+    if [ -f /media/live/firmware.squashfs ] ; then
+        mount /media/live/firmware.squashfs /rootfs/lib/firmware
+    fi
+    [ -d /media/merge/ ] && cp -prfv /media/merge/* /rootfs/
     if [ "$home" != "" ] ; then
         mount $home /rootfs/data/user 2>/dev/null
     fi

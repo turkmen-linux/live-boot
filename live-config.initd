@@ -12,11 +12,11 @@ depend() {
 }
 
 start() {
-    if ! grep "boot=live" /proc/cmdline >/dev/null; then
-        eend 0
-        exit 0
+    if ! grep -q "boot=live" /proc/cmdline ; then
+        return 0
     fi
     ebegin "Live config"
     /bin/sh /usr/libexec/live-config
+    eend $?
 }
 

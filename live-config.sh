@@ -1,13 +1,15 @@
 #!/bin/sh
 if command -v useradd >/dev/null ; then
-    useradd -m pingu -s /bin/bash
+    id pingu >/dev/null 2>&1 || useradd -m pingu -s /bin/bash
     yes 'live' | passwd pingu
     yes 'live' | passwd root
     for grp in audio video input tty wheel users ; do
         usermod -a -G $grp pingu 2>/dev/null
     done
     # autologin settings
-    sed -i "s/agetty_options=\"/& --autologin pingu /g" /etc/conf.d/agetty
+    if [ -f /etc/conf.d/agetty ] ; then
+        sed -i "s/agetty_options=\"/& --autologin pingu /g" /etc/conf.d/agetty
+    fi
 fi
 # hostname settings
 echo "turkish" > /etc/hostname
@@ -17,14 +19,17 @@ echo "turkish" > /etc/hostname
 mkdir -p /lib64/locale
 echo "en_US.UTF-8 UTF-8" > /etc/locale.gen
 echo "" >> /etc/locale.gen
-sed -i "s/C/en_US/g" /etc/profile.d/locale.sh
+if [ -f /etc/profile.d/locale.sh ] ; then
+    sed -i 's/^LANG=.*/LANG=en_US.UTF-8/; s/^export LANG=.*/export LANG=en_US.UTF-8/; s/^LC_ALL=.*/LC_ALL=en_US.UTF-8/; s/^export LC_ALL=.*/export LC_ALL=en_US.UTF-8/' /etc/profile.d/locale.sh
+fi
 locale-gen
 
 # rootless polkit
+mkdir -p /etc/polkit-1/rules.d
 cat > /etc/polkit-1/rules.d/00-live.rules <<EOF
 polkit.addRule(function(action, subject) {
     return polkit.Result.YES;
-}
+});
 EOF
 chmod 644 /etc/polkit-1/rules.d/00-live.rules
 
@@ -46,7 +51,8 @@ EOF
 chmod 644 /usr/share/lightdm/lightdm.conf.d/00-live.conf
 
 # live hooks
-for hook in $(ls /lib/live/ 2>/dev/null) ; do
-    /bin/sh /lib/live/$hook
+for hook in /lib/live/* ; do
+    [ -f "$hook" ] || continue
+    /bin/sh "$hook"
 done
 

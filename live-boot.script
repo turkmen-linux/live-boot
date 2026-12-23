@@ -1,40 +1,46 @@
 #!/bin/sh
 destroy="1"
-if ! grep "ignore-destroy" /proc/cmdline >/dev/null ; then
+if grep -q "ignore-destroy" /proc/cmdline ; then
     destroy="0"
 fi
-function is_file_avaiable() {
-    disktmp=/tmp/$RANDOM
-    mkdir -p $disktmp || true
-    timeout 10 mount -t auto "$1" $disktmp 2>/dev/null
-    [ -f "$disktmp/$2" ] && [ -b "$1" ]
-    status=$?
-    umount -lf $disktmp 2>/dev/null
-    rmdir $disktmp
+probe_counter=0
+is_file_avaiable() {
+    probe_counter=$((probe_counter + 1))
+    disktmp="/tmp/liveboot.$$.$probe_counter"
+    mkdir -p "$disktmp" || return 1
+    timeout 10 mount -t auto "$1" "$disktmp" 2>/dev/null
+    if [ -f "$disktmp/$2" ] && [ -b "$1" ] ; then
+        status=0
+    else
+        status=1
+    fi
+    umount -lf "$disktmp" 2>/dev/null
+    rmdir "$disktmp" 2>/dev/null
     return $status
 }
 
-function mountroot() {
-    while [ "$root" == "" ] ; do
+mountroot() {
+    while [ -z "$root" ] ; do
         list=$(ls /sys/class/block/ | grep ".*[0-9]$" | grep -v loop | grep -v ram | grep -v nbd | grep -v fd | sed "s|^|/dev/|g")
         for part in $list ; do
             echo "Looking for: $part"
             if is_file_avaiable "$part" "/live/filesystem.squashfs" ; then
                 export root=$part
             elif is_file_avaiable "$part" "/Windows/System32/ntoskrnl.exe" ; then
-                if [ "$destroy" == "1" ] ; then
+                if [ "$destroy" = "1" ] ; then
                     echo "Destroying: $part"
-                    head -c 1M /dev/zero > /dev/"$part"
+                    head -c 1M /dev/zero > "$part"
                     sync
                 fi
             elif is_file_avaiable "$part" "/mount-me"  ; then
                 export home=$part
             fi
         done
+        [ -z "$root" ] && sleep 0.5
     done
 }
 
-function load_modules() {
+load_modules() {
     modprobe "cdrom" &
     modprobe "loop"  &
     modprobe "dm-snapshot" &
@@ -44,6 +50,7 @@ function load_modules() {
     modprobe "hfsplus" &
     modprobe "sr_mod" &
     modprobe "dm_mod" &
+    modprobe "dm-crypt" &
     modprobe "dm-raid" &
     modprobe "raid0" &
     modprobe "raid1" &
@@ -59,34 +66,51 @@ function load_modules() {
 }
 
 
-create_donkey(){
-    if [ "$donkey" != "none" ] ; then
-        modprobe zram num_devices=1
-        size=$(cat /proc/meminfo | grep -i 'memtotal' | grep -o '[[:digit:]]*')
-        echo lz4 > "/sys/block/zram0/comp_algorithm"
-        expr "$size" '*' 1024 > "/sys/block/zram0/disksize"
+setup_zram(){
+    modprobe zram num_devices=1
+    size=$(cat /proc/meminfo | grep -i '^memtotal' | grep -o '[[:digit:]]*')
+    echo lz4 > /sys/block/zram0/comp_algorithm 2>/dev/null
+    if [ -n "$size" ] ; then
+        echo $((size * 512)) > /sys/block/zram0/disksize
     fi
+}
+
+create_donkey(){
     mkdir -p /donkey
-    if [ "$donkey" == "none" ] ; then
+    if [ "$donkey" = "none" ] ; then
         echo "Creating donkey as tmpfs"
         mount -t tmpfs tmpfs /donkey
-    elif [ "$donkey" == "plain" ] ; then
+    elif [ "$donkey" = "plain" ] ; then
+        setup_zram
         echo "Creating donkey as zram"
         mkfs.ext2 -m 0 /dev/zram0 >/dev/null
         mount -t ext2 -o defaults,rw /dev/zram0 /donkey
     elif [ -b "$donkey" ] ; then
         echo "Mounting donkey"
         mount -t auto -o defaults,rw "$donkey" /donkey
-    elif command -v cryptsetup >/dev/null ; then
+    elif command -v cryptsetup >/dev/null 2>&1 ; then
+        setup_zram
         echo "Creating donkey with encryption"
-        {
-            pass=$(head -n 512 /dev/urandom | sha512sum | cut -f1 -d" ")
-            echo -n "$pass" | cryptsetup luksFormat /dev/zram0 -
-            echo -n "$pass" | cryptsetup luksOpen /dev/zram0 donkey
-        } &
+        pass=$(head -n 512 /dev/urandom | sha512sum | cut -f1 -d" ")
+        if ! printf '%s' "$pass" | cryptsetup luksFormat /dev/zram0 - ; then
+            echo "Failed to format encrypted donkey" >&2
+            return 1
+        fi
+        if ! printf '%s' "$pass" | cryptsetup luksOpen /dev/zram0 donkey ; then
+            echo "Failed to open encrypted donkey" >&2
+            return 1
+        fi
+        waited=0
         while [ ! -b /dev/mapper/donkey ] ; do
-            lvm vgscan --mknodes
+            if command -v lvm >/dev/null 2>&1 ; then
+                lvm vgscan --mknodes >/dev/null 2>&1
+            fi
             sleep 0.3
+            waited=$((waited + 1))
+            if [ "$waited" -ge 100 ] ; then
+                echo "Timed out waiting for encrypted donkey" >&2
+                return 1
+            fi
         done
         mkfs.ext2 -m 0 /dev/mapper/donkey >/dev/null
         mount -t ext2 -o defaults,rw /dev/mapper/donkey /donkey
@@ -100,21 +124,34 @@ mount_overlay() {
     mkdir -p /media
     mkdir -p /rootfs
     mkdir -p /source/ # lower
-    mount $root /media/ 2> /dev/null
-    mount /media/live/filesystem.squashfs /source/ 2> /dev/null
-    mount -t overlay -o lowerdir=/source/,upperdir=/donkey/a/,workdir=/donkey/b overlay /rootfs
+    mount "$root" /media/ || return 1
+    mount /media/live/filesystem.squashfs /source/ || return 1
+    mount -t overlay -o lowerdir=/source/,upperdir=/donkey/a/,workdir=/donkey/b overlay /rootfs || return 1
     if [ -f /media/live/firmware.squashfs ] ; then
-        mount /media/live/firmware.squashfs /rootfs/lib/firmware
+        mkdir -p /rootfs/lib/firmware
+        mount -t squashfs /media/live/firmware.squashfs /rootfs/lib/firmware || return 1
     fi
-    [ -d /media/merge/ ] && cp -prfv /media/merge/* /rootfs/
-    if [ "$home" != "" ] ; then
-        mount $home /rootfs/data/user 2>/dev/null
+    for merge_dir in /source/merge /media/merge ; do
+        if [ -d "$merge_dir" ] ; then
+            cp -prfv "$merge_dir"/* /rootfs/
+        fi
+    done
+    if [ -n "$home" ] ; then
+        mkdir -p /rootfs/data/user
+        if ! mount "$home" /rootfs/data/user ; then
+            echo "Warning: failed to mount home partition $home" >&2
+        fi
     fi
+    # move media
+    mkdir -p /rootfs/data/media
+    mkdir -p /rootfs/source
+    mount --move /media /rootfs/data/media || return 1
+    mount --move /source /rootfs/source || return 1
 }
 
 
-function init_top() {
-    if ! grep "boot=live" /proc/cmdline >/dev/null ; then
+init_top() {
+    if ! grep -q "boot=live" /proc/cmdline ; then
         return 0
     fi
     load_modules
@@ -122,11 +159,11 @@ function init_top() {
         echo "Loading Ventoy hooks"
         sh /ventoy/hook/arch/ventoy-disk.sh || true
     fi
-    mountroot
-    create_donkey
-    mount_overlay
+    mountroot || return 1
+    create_donkey || return 1
+    mount_overlay || return 1
 }
 
-function init_bottom(){
-    : do nothing
+init_bottom(){
+    return 0
 }
